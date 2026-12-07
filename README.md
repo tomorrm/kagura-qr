@@ -6,8 +6,8 @@ and does not send QR images or payloads to a processing service.
 
 ## Features
 
-- Create QR codes for URLs, text, and Wi-Fi, then save them as PNG or SVG.
-- Read QR codes from images, PDFs, or a camera, with optional image repair.
+- Create QR codes for URLs, text, Wi-Fi, email, SMS, and vCard contacts; save them as PNG or SVG.
+- Read QR codes from images, PDFs, or a camera, with optional image repair and a secondary decoding fallback.
 - Review decoded links before opening them; the app never opens them automatically.
 - Sign payloads with Ed25519 and verify issuers using an independently checked
   fingerprint.
@@ -15,11 +15,11 @@ and does not send QR images or payloads to a processing service.
 
 ## Run locally
 
-Requires Node.js 22.13 or later and pnpm 12.17.0.
+Requires Node.js 22.13 or later and pnpm 12.26.0.
 
 ```sh
 corepack enable
-corepack prepare pnpm@12.17.0 --activate
+corepack prepare pnpm@12.26.0 --activate
 pnpm install --frozen-lockfile
 pnpm dev
 ```

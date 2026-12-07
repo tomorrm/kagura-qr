@@ -1,6 +1,6 @@
 {
   "name": "kagura-qr",
-  "version": "0.6.0-rc.1",
+  "version": "0.7.0-rc.1",
   "private": true,
   "type": "module",
   "description": "Local-first QR code creation, repair, and reading",
@@ -17,13 +17,13 @@
   },
   "dependencies": {
     "jsqr": "1.4.0",
-    "pdfjs-dist": "5.4.394",
+    "pdfjs-dist": "6.5.438",
     "qrcode-generator": "2.0.4",
-    "zxing-wasm": "3.1.6"
+    "zxing-wasm": "3.1.8"
   },
   "engines": {
     "node": ">=22.13.0"
   },
   "license": "MIT",
-  "packageManager": "pnpm@12.17.0"
+  "packageManager": "pnpm@12.26.0"
 }

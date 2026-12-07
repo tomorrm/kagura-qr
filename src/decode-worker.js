@@ -46,14 +46,18 @@ self.onmessage = async event => {
         throw Error('Invalid region');
     }
     const data=new Uint8ClampedArray(rgba);
-    const matches=await readFrame(data,width,height,multi??regions.length>0);
-    if(matches!==null){self.postMessage({id,matches});return;}
+    // Some damaged QR symbols are decodable by jsQR even when ZXing returns no match.
+    // Backend initialization failures must not prevent the independent fallback.
+    let matches=null;
+    try {matches=await readFrame(data,width,height,multi??regions.length>0);}
+    catch {matches=null;}
+    if(matches?.length){self.postMessage({id,matches});return;}
     if(!decoder) {
       importScripts('../vendor/jsQR.js');
       if(typeof self.jsQR !== 'function') throw Error('Local decoder unavailable');
       decoder=self.jsQR;
     }
-    const found=new Set();
+    const found=new Set(matches??[]);
     const first=readQR(data,width,height);
     if(first)found.add(first);
     for(const region of regions) {
