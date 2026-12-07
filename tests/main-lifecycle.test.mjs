@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {emailPayload,smsPayload,contactPayload} from '../src/payloads.js';
 
 const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 function deferred(){
@@ -43,7 +44,7 @@ function harness(overrides={}){
     },
     window:{addEventListener:(type,fn)=>windowEvents.set(type,fn),matchMedia:()=>({matches:false})},
     navigator:{mediaDevices:{getUserMedia:async()=>stream()}},
-    qrMatrix:()=>[[true]],drawQR(){},
+    qrMatrix:()=>[[true]],drawQR(){},emailPayload,smsPayload,contactPayload,
     selectDisplayedPayload:(value,original,encoded,override)=>({
       value:override??value,signed:!!override,signedOriginal:override?value:original,signedEncoded:override??encoded,
     }),
@@ -500,4 +501,38 @@ test('pagehide aborts every owned controller including pending image and corner 
     const controller=new AbortController();h.app.state[field]=controller;controllers.push(controller);
   }
   h.pagehide();assert.ok(controllers.every(controller=>controller.signal.aborted));
+});
+
+
+test('invalid structured QR inputs are reported rather than rejecting the sign event',async()=>{
+  for(const format of ['email','sms','contact']){
+    let calls=0;
+    const h=harness({signPayload:async()=>{calls++;return 'KQR2.signed';}});
+    h.app.state.format=format;h.app.state.identity={fingerprint:'key'};
+    await h.node('sign-create').fire('click');
+    assert.ok(h.node('sign-error').textContent);
+    assert.equal(calls,0);
+  }
+});
+
+test('pending signing cannot publish after a valid email becomes invalid',async()=>{
+  const pending=deferred(),h=harness({signPayload:()=>pending.promise});
+  h.app.state.format='email';h.app.state.identity={fingerprint:'key'};
+  h.node('email-address').value='a@example.com';
+  const work=h.node('sign-create').fire('click');
+  // A programmatic value change need not dispatch an input event.
+  h.node('email-address').value='invalid';
+  pending.resolve('KQR2.stale');await work;
+  assert.notEqual(h.app.state.payload,'KQR2.stale');
+});
+
+test('invalid structured input clears a previous signed payload',async()=>{
+  const h=harness();h.app.state.format='email';
+  h.app.state.signedOriginal='mailto:a@example.com';h.app.state.signedEncoded='KQR2.signed';
+  h.node('email-address').value='invalid';
+  await h.node('email-address').fire('input');
+  assert.equal(h.app.state.signedOriginal,null);
+  assert.equal(h.app.state.signedEncoded,null);
+  assert.equal(h.app.state.payload,'');
+  assert.equal(h.node('download-png').disabled,true);
 });

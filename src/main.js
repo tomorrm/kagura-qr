@@ -1,4 +1,5 @@
 import {qrMatrix, renderSVG, drawQR, wifiPayload, downloadBlob} from './generator.js';
+import {emailPayload, smsPayload, contactPayload} from './payloads.js';
 import {bitmapFromFile, renderSource, transformCanvas, perspectiveRectify, detectQRCorners, readCanvas, autoRepair} from './processor.js';
 import {inspectContent} from './security.js';
 import {inspectQRPrint} from './quality.js';
@@ -81,11 +82,23 @@ document.querySelector('.tab-strip').addEventListener('keydown',event=>{
 
 function currentContent(){
   if(state.format==='wifi')return wifiPayload({ssid:$('wifi-ssid').value,password:$('wifi-pass').value,auth:$('wifi-auth').value});
+  if(state.format==='email')return emailPayload({address:$('email-address').value,subject:$('email-subject').value,body:$('email-body').value});
+  if(state.format==='sms')return smsPayload({number:$('sms-number').value,message:$('sms-message').value});
+  if(state.format==='contact')return contactPayload({name:$('contact-name').value,familyName:$('contact-family').value,
+    givenName:$('contact-given').value,organization:$('contact-org').value,
+    phone:$('contact-phone').value,email:$('contact-email').value,website:$('contact-web').value});
   return $('content-input').value;
 }
 function refreshQR(override){
   try {
-    const display=selectDisplayedPayload(currentContent(),state.signedOriginal,state.signedEncoded,override);
+    let original;
+    try {original=currentContent();}
+    catch(error){
+      if(state.signedEncoded!==null)notice('入力が無効になったため署名を解除しました。');
+      state.signedOriginal=null;state.signedEncoded=null;state.payload='';
+      throw error;
+    }
+    const display=selectDisplayedPayload(original,state.signedOriginal,state.signedEncoded,override);
     if(display.dropped)notice('内容が変わったため署名を解除しました。必要なら再署名してください。');
     state.signedOriginal=display.signedOriginal;state.signedEncoded=display.signedEncoded;
     const content=display.value,signed=display.signed;
@@ -101,8 +114,12 @@ function refreshQR(override){
 function applyFormat(format){
   signGeneration++;
   state.format=format;
-  document.querySelectorAll('[data-format]').forEach(b=>b.classList.toggle('is-selected',b.dataset.format===format));
-  $('main-input-field').hidden=format==='wifi';$('wifi-fields').hidden=format!=='wifi';
+  document.querySelectorAll('[data-format]').forEach(b=>{
+    const selected=b.dataset.format===format;
+    b.classList.toggle('is-selected',selected);b.setAttribute('aria-pressed',String(selected));
+  });
+  $('main-input-field').hidden=!['url','text'].includes(format);
+  for(const type of ['wifi','email','sms','contact'])$(type+'-fields').hidden=format!==type;
   $('content-label').textContent=format==='url'?'リンク先のURL':'QRに含めるテキスト';
   $('content-input').placeholder=format==='url'?'https://example.com':'テキストを入力してください';
   if(format==='url' && !$('content-input').value.trim()) $('content-input').value='https://example.com';
@@ -110,7 +127,8 @@ function applyFormat(format){
   refreshQR();
 }
 document.querySelectorAll('[data-format]').forEach(b=>b.addEventListener('click',()=>applyFormat(b.dataset.format)));
-['content-input','wifi-ssid','wifi-pass','wifi-auth','error-level'].forEach(id=>$(id).addEventListener('input',()=>{signGeneration++;refreshQR();}));
+['content-input','wifi-ssid','wifi-pass','wifi-auth','email-address','email-subject','email-body','sms-number','sms-message',
+  'contact-name','contact-family','contact-given','contact-org','contact-phone','contact-email','contact-web','error-level'].forEach(id=>$(id).addEventListener('input',()=>{signGeneration++;refreshQR();}));
 $('signature-expiry').addEventListener('input',()=>{signGeneration++;});
 document.querySelectorAll('[data-color]').forEach(b=>b.addEventListener('click',()=>{state.color=b.dataset.color;document.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('selected',x===b));refreshQR();}));
 $('download-png').addEventListener('click',async()=>{
@@ -290,8 +308,15 @@ $('key-export').addEventListener('click', async () => {
   finally { if(generation===identityGeneration&&$('key-passphrase').value===passphrase)$('key-passphrase').value=''; }
 });
 $('sign-create').addEventListener('click', async () => {
-  const generation=++signGeneration,identity=state.identity,content=currentContent(),expiryValue=$('signature-expiry').value;
-  const current=()=>generation===signGeneration&&identity===state.identity&&content===currentContent()&&expiryValue===$('signature-expiry').value;
+  const generation=++signGeneration,identity=state.identity,expiryValue=$('signature-expiry').value;
+  const sameContext=()=>generation===signGeneration&&identity===state.identity&&expiryValue===$('signature-expiry').value;
+  let content;
+  try {content=currentContent();}
+  catch(error){if(sameContext())showError('sign-error',error.message);return;}
+  const current=()=>{
+    if(!sameContext())return false;
+    try {return content===currentContent();}catch{return false;}
+  };
   try {
     const expiry=Number(expiryValue);
     const encoded = await signPayload(content,identity,{expiresInSeconds:expiry||null});
@@ -610,7 +635,7 @@ $('manual-apply').addEventListener('click',async()=>{
     if(state.repairAbort===controller){state.repairAbort=null;state.busy=false;}
   }
 });
-function regenerate(value){switchTab('create');state.format='text';document.querySelectorAll('[data-format]').forEach(b=>b.classList.toggle('is-selected',b.dataset.format==='text'));$('main-input-field').hidden=false;$('wifi-fields').hidden=true;$('content-label').textContent='QRに含めるテキスト';$('content-input').value=value;refreshQR();document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'});}
+function regenerate(value){switchTab('create');applyFormat('text');$('content-input').value=value;refreshQR();document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'});}
 $('repair-regenerate').addEventListener('click',()=>state.repairText&&regenerate(state.repairText));
 $('repair-copy').addEventListener('click',()=>state.repairText&&copyText(state.repairText));
 

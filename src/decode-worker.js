@@ -46,21 +46,39 @@ self.onmessage = async event => {
         throw Error('Invalid region');
     }
     const data=new Uint8ClampedArray(rgba);
-    const matches=await readFrame(data,width,height,multi??regions.length>0);
-    if(matches!==null){self.postMessage({id,matches});return;}
-    if(!decoder) {
-      importScripts('../vendor/jsQR.js');
-      if(typeof self.jsQR !== 'function') throw Error('Local decoder unavailable');
-      decoder=self.jsQR;
-    }
-    const found=new Set();
-    const first=readQR(data,width,height);
-    if(first)found.add(first);
-    for(const region of regions) {
-      if(found.size>=16)break;
-      const {width:w,height:h}=region;
-      const result=readQR(cropRGBA(data,width,region),w,h);
-      if(result)found.add(result);
+    const isMulti=multi??regions.length>0;
+    const limit=isMulti?16:1;
+    let matches=null;
+    try {matches=await readFrame(data,width,height,isMulti);}
+    catch {matches=null;}
+    const found=new Set((matches??[]).slice(0,limit));
+    if(found.size>=limit){self.postMessage({id,matches:[...found]});return;}
+    // Single-code scans use at most one extra full-frame decode. For multi-code
+    // scans, bound total legacy pixel work, including overlapping tiles.
+    let remaining=Math.min(12_000_000,3*width*height);
+    const addMatch=value=>{if(value&&found.size<limit)found.add(value);};
+    try {
+      if(!decoder) {
+        importScripts('../vendor/jsQR.js');
+        if(typeof self.jsQR !== 'function') throw Error('Local decoder unavailable');
+        decoder=self.jsQR;
+      }
+      if(!found.size || !regions.length){
+        remaining-=width*height;
+        addMatch(readQR(data,width,height));
+      }
+      if(isMulti){
+        for(const region of regions) {
+          if(found.size>=limit)break;
+          const {width:w,height:h}=region;
+          if(w*h>remaining)continue;
+          remaining-=w*h;
+          addMatch(readQR(cropRGBA(data,width,region),w,h));
+        }
+      }
+    }catch(error){
+      // A secondary backend failure must not discard already decoded symbols.
+      if(!found.size)throw error;
     }
     self.postMessage({id, matches:[...found]});
   } catch {

@@ -16,5 +16,5 @@ for(const f of [...await readdir(path.join(root,'src')), ...await readdir(path.j
   execFileSync(process.execPath,['--check',path.join(root,name,f)],{stdio:'pipe'});
 }
 const pkg=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
-if(pkg.packageManager!=='pnpm@12.17.0')throw Error('Unexpected pnpm release drift');
+if(pkg.packageManager!=='pnpm@12.26.0')throw Error('Unexpected pnpm release drift');
 console.log(`Source checks passed: ${ids.length} unique UI IDs, ${referenced.length} element bindings, JS syntax, pinned package manager.`);
